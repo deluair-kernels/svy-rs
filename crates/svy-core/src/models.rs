@@ -34,6 +34,43 @@ impl Model for Total<'_> {
         Ok(w.iter().zip(self.0).map(|(v, y)| v * y).collect())
     }
 }
+/// Ratio of weighted totals, linearized at the fitted ratio.
+pub struct Ratio<'a> {
+    pub numerator: &'a [f64],
+    pub denominator: &'a [f64],
+}
+impl Ratio<'_> {
+    fn divisor(&self, w: &[f64]) -> Result<f64> {
+        check(self.numerator, w)?;
+        require(
+            self.denominator.len() == w.len() && finite(self.denominator),
+            "invalid denominator",
+        )?;
+        let total = dot(self.denominator, w);
+        require(
+            total.is_finite() && total != 0.,
+            "invalid denominator total",
+        )?;
+        Ok(total)
+    }
+}
+impl Model for Ratio<'_> {
+    fn fit(&self, w: &[f64]) -> Result<Vec<f64>> {
+        let total = self.divisor(w)?;
+        let ratio = dot(self.numerator, w) / total;
+        require(ratio.is_finite(), "ratio overflow")?;
+        Ok(vec![ratio])
+    }
+    fn influence(&self, w: &[f64], b: &[f64]) -> Result<Vec<f64>> {
+        require(b.len() == 1, "ratio dimension")?;
+        let total = self.divisor(w)?;
+        Ok(w.iter()
+            .zip(self.numerator)
+            .zip(self.denominator)
+            .map(|((&v, &y), &x)| v * (y - b[0] * x) / total)
+            .collect())
+    }
+}
 pub struct Quantile<'a> {
     pub y: &'a [f64],
     pub tau: f64,

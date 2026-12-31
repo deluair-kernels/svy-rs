@@ -297,11 +297,45 @@ pub fn sdr_mean(y: &[f64], base: &[f64], weights: &[f64], threads: usize) -> Res
         n > 0 && base.len() == n && weights.len().is_multiple_of(n),
         "invalid SDR dimensions",
     )?;
-    require(base.iter().all(|&x| x >= 0.), "negative base weight")?;
-    let point = weighted(y, base)?;
     let r = weights.len() / n;
-    let values = parallel(r, threads, 0, |i, _| weighted(y, &weights[i * n..][..n]))?;
-    let var = values.iter().map(|v| (v - point).powi(2)).sum::<f64>() * (4. / r as f64);
+    require(r > 0 && threads > 0, "invalid worker or replicate count")?;
+    // Workers claim the next replicate when ready. Keep the reduction in
+    // input order regardless of how work splits across heterogeneous cores.
+    use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering::Relaxed};
+    let values: Vec<_> = (0..r).map(|_| AtomicU64::new(0)).collect();
+    let next = AtomicUsize::new(0);
+    let work = || -> Result<()> {
+        loop {
+            let i = next.fetch_add(1, Relaxed);
+            if i >= r {
+                return Ok(());
+            }
+            let m = weighted(y, &weights[i * n..][..n])?;
+            values[i].store(m.to_bits(), Relaxed);
+        }
+    };
+    let point = thread::scope(|scope| -> Result<f64> {
+        let mut jobs = Vec::with_capacity(threads.min(r + 1) - 1);
+        for _ in 1..threads.min(r + 1) {
+            jobs.push(
+                thread::Builder::new()
+                    .spawn_scoped(scope, work)
+                    .map_err(|_| "unable to start SDR worker")?,
+            );
+        }
+        require(base.iter().all(|&x| x >= 0.), "negative base weight")?;
+        let point = weighted(y, base)?;
+        work()?;
+        for job in jobs {
+            job.join().map_err(|_| "SDR worker panicked")??;
+        }
+        Ok(point)
+    })?;
+    let var = values
+        .into_iter()
+        .map(|v| (f64::from_bits(v.into_inner()) - point).powi(2))
+        .sum::<f64>()
+        * (4. / r as f64);
     require(var.is_finite(), "SDR overflow")?;
     Ok(Estimate {
         point: vec![point],

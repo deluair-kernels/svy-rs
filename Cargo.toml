@@ -12,3 +12,4 @@ repository = "https://github.com/deluair/svy-rs"
 opt-level = 3
 lto = "fat"
 codegen-units = 1
+strip = "symbols"

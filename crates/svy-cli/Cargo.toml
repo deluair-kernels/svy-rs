@@ -6,6 +6,7 @@ license.workspace = true
 repository.workspace = true
 description = "Complex survey estimation and inference (cli)"
 [dependencies]
+csv = "1"
 svy-core = { path = "../svy-core", version = "0.1.0" }
 [[bin]]
 name = "svy"

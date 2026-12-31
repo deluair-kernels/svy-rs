@@ -4,11 +4,13 @@ mod calibration;
 mod design;
 mod inference;
 mod models;
+mod paired;
 mod replicate;
 pub use calibration::*;
 pub use design::*;
 pub use inference::*;
 pub use models::*;
+pub use paired::*;
 pub use replicate::*;
 pub type Result<T> = std::result::Result<T, &'static str>;
 pub(crate) fn require(ok: bool, msg: &'static str) -> Result<()> {

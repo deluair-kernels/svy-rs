@@ -2,6 +2,7 @@
 
 import csv, hashlib, io, json, os, platform, statistics, subprocess, time, urllib.request, zipfile
 from pathlib import Path
+from datetime import datetime, timezone
 
 for name in (
     "OPENBLAS_NUM_THREADS",
@@ -10,6 +11,9 @@ for name in (
     "VECLIB_MAXIMUM_THREADS",
 ):
     os.environ[name] = "1"
+import pandas as pd
+from empirical import benchmark, parity
+from render import publish
 import numpy as np
 import scipy
 from scipy import optimize
@@ -139,7 +143,7 @@ host = dict(
 )
 report = dict(
     kernel="AGEP mean and SDR variance, PWGTP and PWGTP1..80",
-    c_flags="-O3 -ffp-contract=off -pthread",
+    c_flags="-O3 -mcpu=native -ffp-contract=off -pthread",
     source=url,
     sha256=sha,
     rows=len(y),
@@ -148,8 +152,26 @@ report = dict(
     numpy_blas_threads=1,
     warmup=2,
     runs=11,
-    host=host,
     results=results,
 )
-Path("benchmarks/results.json").write_text(json.dumps(report, indent=2) + "\n")
-print(json.dumps(report, indent=2))
+
+
+print("ACS SDR and household model checks passed", flush=True)
+empirical = parity()
+print("Live Stata and R parity passed", flush=True)
+host.update(empirical.pop("versions"), pandas=pd.__version__)
+receipt = dict(
+    timestamp=datetime.now(timezone.utc).isoformat(),
+    host=host,
+    empirical=empirical,
+    taylor=dict(
+        kernel="Weighted mean age and Taylor variance on ordered PSU pairs",
+        rust_flags=os.environ["RUSTFLAGS"],
+        clang_flags="-O3 -mcpu=native -pthread",
+        runs=7,
+        warmup=1,
+        panels=benchmark(),
+    ),
+    acs=report,
+)
+publish(receipt)
