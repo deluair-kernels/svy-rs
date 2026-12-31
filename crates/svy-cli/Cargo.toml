@@ -1,0 +1,15 @@
+[package]
+name = "svy-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Complex survey estimation and inference (cli)"
+[dependencies]
+svy-core = { path = "../svy-core", version = "0.1.0" }
+[[bin]]
+name = "svy"
+path = "src/main.rs"
+[[bin]]
+name = "kernel"
+path = "src/kernel.rs"
